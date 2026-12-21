@@ -9,6 +9,7 @@ Uso (desde la raíz del proyecto):
 
 import argparse
 import json
+import subprocess
 from datetime import datetime
 from typing import Any
 
@@ -27,8 +28,8 @@ from sklearn.metrics import (
 from sklearn.model_selection import GridSearchCV, StratifiedKFold
 from sklearn.pipeline import Pipeline
 
-from mlops_course.config import load_config, resolve_path, tracking_uri
-from mlops_course.data import load_data, split_data, x_y
+from mlops_course.config import PROJECT_ROOT, load_config, resolve_path, tracking_uri
+from mlops_course.data import comprobar_hash, load_data, split_data, x_y
 from mlops_course.models import build_pipeline
 
 
@@ -48,6 +49,21 @@ def evaluate(model: Pipeline, X: pd.DataFrame, y: pd.Series, umbral: float) -> d
     }
 
     return dict_metricas
+
+
+def commit_actual() -> str:
+    """Devuelve el commit de Git del código, o 'desconocido' si no se puede leer."""
+    try:
+        salida = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=True,
+            cwd=PROJECT_ROOT,
+        )
+        return salida.stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return "desconocido"
 
 
 def save_artifacts(model: Pipeline, metadatos: dict[str, Any], cfg: dict) -> None:
@@ -194,7 +210,13 @@ def main() -> None:
         cfg["modelo"]["parametros"] = cfg["parametros_por_modelo"][args.tipo]
 
     # Cargar los datos y dividir en train, validación y test
-    df = load_data(resolve_path(cfg["datos"]["ruta"]), es_entrenamiento=True)
+    ruta_datos = resolve_path(cfg["datos"]["ruta"])
+    ruta_meta_datos = resolve_path(cfg["datos"]["metadatos"])
+    hash_datos = comprobar_hash(ruta_datos, ruta_meta_datos)
+    with ruta_meta_datos.open(encoding="utf-8") as f:
+        version_datos = json.load(f)["version"]
+
+    df = load_data(ruta_datos, es_entrenamiento=True)
     train, val, test = split_data(
         df,
         test_size=cfg["datos"]["test_size"],
@@ -243,6 +265,12 @@ def main() -> None:
         "umbral": umbral,
         "entorno": cfg["entorno"],
         "entrenado_en": datetime.now().isoformat(timespec="seconds"),
+        "commit": commit_actual(),
+        "datos": {
+            "ruta": cfg["datos"]["ruta"],
+            "version": version_datos,
+            "sha256": hash_datos,
+        },
         "metricas": metricas,
     }
     save_artifacts(model, metadatos, cfg)
