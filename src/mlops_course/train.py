@@ -89,6 +89,36 @@ def save_artifacts(model: Pipeline, metadatos: dict[str, Any], cfg: dict) -> Non
     print(f"Modelo guardado en {ruta_modelo} y metadatos en {ruta_metadatos}")
 
 
+def registrar_experimento(metadatos: dict[str, Any], cfg: dict) -> None:
+    """Añade una fila con este entrenamiento al registro de experimentos (CSV)."""
+    # Datos que identifican el entrenamiento
+    fila = {
+        "fecha": metadatos["entrenado_en"],
+        "run_name": metadatos["run_name"],
+        "tipo": metadatos["tipo"],
+        "parametros": json.dumps(metadatos["parametros"]),
+        "mlflow_run_id": metadatos["mlflow_run_id"],
+        "model_version": metadatos["model_version"],
+        "commit": metadatos["commit"],
+        "version_datos": metadatos["datos"]["version"],
+    }
+    # Se añaden todas las métricas (val_..., test_... y cv_mejor_score si existe)
+    fila.update(metadatos["metricas"])
+
+    ruta = resolve_path(cfg["artefactos"]["experimentos"])
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+
+    nueva_fila = pd.DataFrame([fila])
+    if ruta.exists():
+        registro = pd.read_csv(ruta)
+        registro = pd.concat([registro, nueva_fila], ignore_index=True)
+    else:
+        registro = nueva_fila
+    registro.to_csv(ruta, index=False)
+
+    print(f"Experimento añadido al registro: {ruta}")
+
+
 def search(cfg: dict, train: pd.DataFrame) -> tuple[Pipeline, dict, float]:
     """Búsqueda acotada de hiperparámetros con validación cruzada SOLO sobre train."""
     # TODO S2: crear un GridSearchCV con build_pipeline(...), param_grid,
@@ -277,7 +307,9 @@ def main() -> None:
         },
         "metricas": metricas,
     }
+
     save_artifacts(model, metadatos, cfg)
+    registrar_experimento(metadatos, cfg)
 
     # TODO S2: recargar el artefacto con joblib.load y comprobar con np.allclose
     # que predict_proba sobre validación coincide con el modelo en memoria.
