@@ -20,6 +20,7 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import (
     accuracy_score,
+    confusion_matrix,
     f1_score,
     precision_score,
     recall_score,
@@ -39,6 +40,7 @@ def evaluate(model: Pipeline, X: pd.DataFrame, y: pd.Series, umbral: float) -> d
     # umbral y devolver un dict con roc_auc, f1, precision, recall y accuracy.
     y_prob = model.predict_proba(X)[:, 1]
     y_pred = (y_prob >= umbral).astype(int)
+    tn, fp, fn, tp = confusion_matrix(y, y_pred, labels=[0, 1]).ravel()
 
     dict_metricas = {
         "roc_auc": roc_auc_score(y, y_prob),
@@ -46,6 +48,8 @@ def evaluate(model: Pipeline, X: pd.DataFrame, y: pd.Series, umbral: float) -> d
         "precision": precision_score(y, y_pred, zero_division=0),
         "recall": recall_score(y, y_pred),
         "accuracy": accuracy_score(y, y_pred),
+        "falsos_negativos": int(fn),
+        "falsos_positivos": int(fp),
     }
 
     return dict_metricas

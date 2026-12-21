@@ -1,6 +1,6 @@
 {
-  "model_version": 7,
-  "mlflow_run_id": "319a97be603040138b9c114937bbab5e",
+  "model_version": 9,
+  "mlflow_run_id": "4a8de237a1a946aaa75dd9da4514f09f",
   "run_name": "regresion_logistica",
   "tipo": "regresion_logistica",
   "parametros": {
@@ -9,8 +9,8 @@
   },
   "umbral": 0.5,
   "entorno": "dev",
-  "entrenado_en": "2026-12-21T23:53:48",
-  "commit": "81cce82",
+  "entrenado_en": "2026-12-22T00:12:27",
+  "commit": "db7a66a",
   "datos": {
     "ruta": "data/alt/heart_disease.csv",
     "version": "cleveland-binary-v1",
@@ -22,10 +22,14 @@
     "val_precision": 0.8947368421052632,
     "val_recall": 0.7727272727272727,
     "val_accuracy": 0.8571428571428571,
+    "val_falsos_negativos": 5,
+    "val_falsos_positivos": 2,
     "test_roc_auc": 0.9653679653679654,
     "test_f1": 0.8813559322033898,
     "test_precision": 0.8387096774193549,
     "test_recall": 0.9285714285714286,
-    "test_accuracy": 0.8852459016393442
+    "test_accuracy": 0.8852459016393442,
+    "test_falsos_negativos": 2,
+    "test_falsos_positivos": 5
   }
 }
