@@ -178,7 +178,7 @@ def log_to_mlflow(
 def main() -> None:
 
     # Generamos los diferentes argumentos que recibirá nuestro script
-  
+
     parser = argparse.ArgumentParser(description="Entrena el modelo de Heart Disease")
     parser.add_argument("--entorno", default=None, help="dev | preprod (o APP_ENV)")
     parser.add_argument("--tipo", default=None, help="Modelo a entrenar")
@@ -188,8 +188,7 @@ def main() -> None:
     # Cargar la configuración
     cfg = load_config(args.entorno)
 
-
-    # Si se indica --tipo, se usa ese modelo con su parámetros del YAML 
+    # Si se indica --tipo, se usa ese modelo con su parámetros del YAML
     if args.tipo:
         cfg["modelo"]["tipo"] = args.tipo
         cfg["modelo"]["parametros"] = cfg["parametros_por_modelo"][args.tipo]

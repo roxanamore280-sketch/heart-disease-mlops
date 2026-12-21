@@ -1,0 +1,25 @@
+{
+  "model_version": 3,
+  "mlflow_run_id": "3c94d224d4344692b0570dad9e7433eb",
+  "run_name": "random_forest",
+  "tipo": "random_forest",
+  "parametros": {
+    "n_estimators": 200,
+    "random_state": 42
+  },
+  "umbral": 0.5,
+  "entorno": "dev",
+  "entrenado_en": "2026-12-21T23:11:32",
+  "metricas": {
+    "val_roc_auc": 0.9107744107744108,
+    "val_f1": 0.7727272727272727,
+    "val_precision": 0.7727272727272727,
+    "val_recall": 0.7727272727272727,
+    "val_accuracy": 0.7959183673469388,
+    "test_roc_auc": 0.952922077922078,
+    "test_f1": 0.9,
+    "test_precision": 0.84375,
+    "test_recall": 0.9642857142857143,
+    "test_accuracy": 0.9016393442622951
+  }
+}
