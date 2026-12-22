@@ -1,4 +1,4 @@
-"""Entrenamiento del modelo de enfermedad cardiaca (Heart Diusease)
+"""Entrenamiento del modelo de enfermedad cardiaca (Heart Disease)
 
 Uso (desde la raíz del proyecto):
 
@@ -165,11 +165,6 @@ def guardar_graficos(
 
 def search(cfg: dict, train: pd.DataFrame) -> tuple[Pipeline, dict, float]:
     """Búsqueda acotada de hiperparámetros con validación cruzada SOLO sobre train."""
-    # TODO S2: crear un GridSearchCV con build_pipeline(...), param_grid,
-    # cv=StratifiedKFold(..., shuffle=True, random_state=semilla) y scoring
-    # tomados de cfg["busqueda"]. Ajustarlo SOLO con train y devolver
-    # (best_estimator_, best_params_, best_score_).
-
     # Obtenemos las variables independientes y el target del conjunto de datos
     # de entrenamiento
     X_train, y_train = x_y(train)
@@ -215,11 +210,6 @@ def log_to_mlflow(
     figuras: list,
 ) -> tuple[str, str]:
     """Registra parámetros, métricas y modelo. Devuelve (run_id, versión registrada)."""
-    # TODO S2: set_tracking_uri(tracking_uri(cfg)), set_experiment, y dentro de
-    # mlflow.start_run(run_name=...): log_params, log_param("umbral", ...),
-    # log_metrics, log_dict(cfg, "config.yaml") y mlflow.sklearn.log_model(...,
-    # name="model", input_example=X_ejemplo, registered_model_name=...,
-    # serialization_format="cloudpickle"). Devolver (run_id, versión registrada).
 
     # Indicamos cuál es la BBDD a utilizar de MLflow
     mlflow.set_tracking_uri(tracking_uri(cfg))
@@ -286,7 +276,7 @@ def main() -> None:
     # Cargar la configuración
     cfg = load_config(args.entorno)
 
-    # Si se indica --tipo, se usa ese modelo con su parámetros del YAML
+    # Si se indica --tipo, se usa ese modelo con sus parámetros:
     if args.tipo:
         cfg["modelo"]["tipo"] = args.tipo
         cfg["modelo"]["parametros"] = cfg["parametros_por_modelo"][args.tipo]
@@ -331,13 +321,7 @@ def main() -> None:
     figuras = guardar_graficos(model, X_test, y_test, umbral, cfg, run_name)
 
     run_id, version = log_to_mlflow(
-        cfg,
-        model,
-        params,
-        metricas,
-        X_train.head(5),
-        run_name,
-        figuras,
+        cfg, model, params, metricas, X_train.head(5), run_name, figuras
     )
 
     metadatos = {
@@ -361,9 +345,6 @@ def main() -> None:
     save_artifacts(model, metadatos, cfg)
     registrar_experimento(metadatos, cfg)
 
-    # TODO S2: recargar el artefacto con joblib.load y comprobar con np.allclose
-    # que predict_proba sobre validación coincide con el modelo en memoria.
-
     # Recuperamos el modelo de aquellos que he registrado
     modelo_recuperado = mlflow.sklearn.load_model(
         f"models:/{cfg['mlflow']['modelo_registrado']}/{version}"
@@ -375,6 +356,10 @@ def main() -> None:
     assert np.allclose(
         modelo_recuperado.predict_proba(X_val), model.predict_proba(X_val)
     )
+
+    # Comprobamos también el archivo guardado con joblib (el que usa la API)
+    modelo_joblib = joblib.load(resolve_path(cfg["artefactos"]["modelo"]))
+    assert np.allclose(modelo_joblib.predict_proba(X_val), model.predict_proba(X_val))
 
     print(f"Modelo del run {run_id} recuperado y verificado.")
 

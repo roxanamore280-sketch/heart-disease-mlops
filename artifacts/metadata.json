@@ -1,6 +1,6 @@
 {
-  "model_version": 14,
-  "mlflow_run_id": "2bca011bd5a849798f4fdfa0111017dc",
+  "model_version": 15,
+  "mlflow_run_id": "82ba9ab90fd341e792311668f0fd7f68",
   "run_name": "regresion_logistica",
   "tipo": "regresion_logistica",
   "parametros": {
@@ -9,8 +9,8 @@
   },
   "umbral": 0.5,
   "entorno": "dev",
-  "entrenado_en": "2026-12-22T01:10:37",
-  "commit": "6badd8b",
+  "entrenado_en": "2026-12-22T01:23:04",
+  "commit": "3144e99",
   "datos": {
     "ruta": "data/alt/heart_disease.csv",
     "version": "cleveland-binary-v1",
