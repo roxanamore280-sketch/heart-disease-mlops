@@ -40,6 +40,7 @@ artefactos:
   modelo: artifacts/model.joblib
   metadatos: artifacts/metadata.json
   experimentos: reports/experimentos.csv     # registro estructurado: una fila por entrenamiento
+  figuras: reports/figuras
 
 mlflow:
   tracking_uri: sqlite:///mlflow.db

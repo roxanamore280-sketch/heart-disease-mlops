@@ -1,36 +1,35 @@
 {
-  "model_version": 12,
-  "mlflow_run_id": "ce2f32fe93f34452a276619eecf0feae",
-  "run_name": "busqueda-grid",
+  "model_version": 14,
+  "mlflow_run_id": "2bca011bd5a849798f4fdfa0111017dc",
+  "run_name": "regresion_logistica",
   "tipo": "regresion_logistica",
   "parametros": {
-    "clasificador__C": 0.1,
-    "clasificador__class_weight": "balanced"
+    "C": 1.0,
+    "max_iter": 1000
   },
   "umbral": 0.5,
   "entorno": "dev",
-  "entrenado_en": "2026-12-22T00:35:23",
-  "commit": "fb77b54",
+  "entrenado_en": "2026-12-22T01:10:37",
+  "commit": "6badd8b",
   "datos": {
     "ruta": "data/alt/heart_disease.csv",
     "version": "cleveland-binary-v1",
     "sha256": "6d2db9bce9b8181df4f149b4ed34d8873682e093026bcb52e86eae1e8b7fdd58"
   },
   "metricas": {
-    "val_roc_auc": 0.9444444444444444,
-    "val_f1": 0.8181818181818182,
-    "val_precision": 0.8181818181818182,
-    "val_recall": 0.8181818181818182,
-    "val_accuracy": 0.8367346938775511,
-    "val_falsos_negativos": 4,
-    "val_falsos_positivos": 4,
-    "test_roc_auc": 0.9642857142857143,
-    "test_f1": 0.8666666666666667,
-    "test_precision": 0.8125,
+    "val_roc_auc": 0.9478114478114478,
+    "val_f1": 0.8292682926829268,
+    "val_precision": 0.8947368421052632,
+    "val_recall": 0.7727272727272727,
+    "val_accuracy": 0.8571428571428571,
+    "val_falsos_negativos": 5,
+    "val_falsos_positivos": 2,
+    "test_roc_auc": 0.9653679653679654,
+    "test_f1": 0.8813559322033898,
+    "test_precision": 0.8387096774193549,
     "test_recall": 0.9285714285714286,
-    "test_accuracy": 0.8688524590163934,
+    "test_accuracy": 0.8852459016393442,
     "test_falsos_negativos": 2,
-    "test_falsos_positivos": 6,
-    "cv_mejor_score": 0.8862387177093058
+    "test_falsos_positivos": 5
   }
 }

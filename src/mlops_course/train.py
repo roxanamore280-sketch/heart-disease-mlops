@@ -14,11 +14,14 @@ from datetime import datetime
 from typing import Any
 
 import joblib
+import matplotlib.pyplot as plt
 import mlflow
 import mlflow.sklearn
 import numpy as np
 import pandas as pd
 from sklearn.metrics import (
+    ConfusionMatrixDisplay,
+    RocCurveDisplay,
     accuracy_score,
     confusion_matrix,
     f1_score,
@@ -119,6 +122,47 @@ def registrar_experimento(metadatos: dict[str, Any], cfg: dict) -> None:
     print(f"Experimento añadido al registro: {ruta}")
 
 
+def guardar_graficos(
+    model: Pipeline,
+    X: pd.DataFrame,
+    y: pd.Series,
+    umbral: float,
+    cfg: dict,
+    nombre: str,
+) -> list:
+    """Guarda la matriz de confusión y la curva ROC (conjunto de test) como PNG."""
+    carpeta = resolve_path(cfg["artefactos"]["figuras"])
+    carpeta.mkdir(parents=True, exist_ok=True)
+
+    y_prob = model.predict_proba(X)[:, 1]
+    y_pred = (y_prob >= umbral).astype(int)
+
+    # 1. Matriz de confusión
+    ConfusionMatrixDisplay.from_predictions(
+        y, y_pred, display_labels=["Sano", "Enfermo"], cmap="Blues"
+    )
+    plt.title(f"Matriz de confusión - {nombre} (test)")
+    plt.xlabel("Predicción del modelo")
+    plt.ylabel("Valor real")
+    ruta_matriz = carpeta / f"matriz_confusion_{nombre}.png"
+    plt.savefig(ruta_matriz, bbox_inches="tight")
+    plt.close()
+
+    # 2. Curva ROC
+    RocCurveDisplay.from_predictions(y, y_prob, name=nombre)
+    plt.plot([0, 1], [0, 1], linestyle="--", color="grey", label="Azar (AUC = 0.5)")
+    plt.title(f"Curva ROC - {nombre} (test)")
+    plt.xlabel("Tasa de falsos positivos")
+    plt.ylabel("Tasa de verdaderos positivos (recall)")
+    plt.legend()
+    ruta_roc = carpeta / f"curva_roc_{nombre}.png"
+    plt.savefig(ruta_roc, bbox_inches="tight")
+    plt.close()
+
+    print(f"Gráficos guardados en {carpeta}")
+    return [ruta_matriz, ruta_roc]
+
+
 def search(cfg: dict, train: pd.DataFrame) -> tuple[Pipeline, dict, float]:
     """Búsqueda acotada de hiperparámetros con validación cruzada SOLO sobre train."""
     # TODO S2: crear un GridSearchCV con build_pipeline(...), param_grid,
@@ -168,6 +212,7 @@ def log_to_mlflow(
     metricas: dict[str, float],
     X_ejemplo: pd.DataFrame,
     run_name: str,
+    figuras: list,
 ) -> tuple[str, str]:
     """Registra parámetros, métricas y modelo. Devuelve (run_id, versión registrada)."""
     # TODO S2: set_tracking_uri(tracking_uri(cfg)), set_experiment, y dentro de
@@ -217,6 +262,9 @@ def log_to_mlflow(
         # mlflow.log_input()
         # Etiquetamos la ejecución
         mlflow.set_tags({"entorno": cfg["entorno"], "tipo": cfg["modelo"]["tipo"]})
+        # Guardamos los gráficos (matriz de consusión y curva ROC)
+        for ruta in figuras:
+            mlflow.log_artifact(str(ruta), "figuras")
 
     # Obtenemos el run_id y la versión registrada
     run_id = run.info.run_id
@@ -279,8 +327,9 @@ def main() -> None:
     for nombre, valor in metricas.items():
         print(f"  {nombre}: {valor:.4f}")
 
-    # TODO S2: sustituir esta línea por la llamada a log_to_mlflow(...)
-    # datetime.now().strftime("local-%Y%m%d-%H%M%S")
+    X_test, y_test = x_y(test)
+    figuras = guardar_graficos(model, X_test, y_test, umbral, cfg, run_name)
+
     run_id, version = log_to_mlflow(
         cfg,
         model,
@@ -288,6 +337,7 @@ def main() -> None:
         metricas,
         X_train.head(5),
         run_name,
+        figuras,
     )
 
     metadatos = {
