@@ -1,117 +1,468 @@
-# Proyecto de prácticas MLOps — abandono de clientes (churn)
+# Heart Disease — proyecto MLOps
 
-Entorno de trabajo para las **cuatro prácticas** del módulo de MLOps. A lo largo de
-las sesiones convertirás un notebook en un proyecto reproducible con experimentos
-trazables, inferencia batch, una API, una interfaz y un análisis de drift.
+Proyecto final del módulo *Introducción al MLOps* (Máster en Data Science, PontIA).
+Construye un flujo reproducible para **entrenar y guardar un pipeline, registrar
+experimentos, predecir por lotes y por HTTP, y analizar el drift de los datos**.
+
+> ⚠️ **Proyecto exclusivamente académico.** No es una herramienta de diagnóstico
+> y no debe usarse para tomar decisiones clínicas. El tamaño y la antigüedad del
+> dataset limitan cualquier conclusión.
+
+## Autores y reparto de responsabilidades
+
+| Integrante | Responsabilidades |
+|---|---|
+| **Roxana Moreno** | Datos y validación, pipeline de preprocesamiento, entrenamiento, experimentos (MLflow + CSV), métricas y gráficos, EDA, trazabilidad del artefacto |
+| **Derlis Daniel** | Inferencia batch, API HTTP, contrato de entrada, registro de inferencias, análisis de drift con Evidently, comprobaciones automáticas de inferencia |
+| **Ambos** | Prueba desde una copia limpia, demo, decisiones, limitaciones y siguiente paso |
+
+Ambos integrantes conocen el conjunto de la solución. El historial de Git refleja
+la contribución de cada uno.
+
+## Flujo
 
 ```text
-notebook ──▶ src/ (S1) ──▶ artefacto + MLflow (S2) ──▶ batch · API · UI (S3) ──▶ drift (S4)
+data/alt/heart_disease.csv (hash verificado)
+        │
+        ▼
+ train ──▶ artifacts/model.joblib + metadata.json ──▶ MLflow (mlflow.db) + reports/experimentos.csv
+        │
+        ├──▶ predict (batch, CSV)  ┐
+        ├──▶ api (POST /predict)   ├──▶ logs/inferencias.csv (sin datos clínicos)
+        │                          ┘
+        └──▶ monitoring (Evidently) ──▶ reports/drift_report.html
 ```
 
-> **Antes de la primera sesión:** sigue [`SETUP.md`](SETUP.md) y ejecuta el
-> *smoke test*. Si algo falla, avisa por el canal de dudas **antes** de clase.
+El mismo pipeline guardado (preprocesamiento + modelo) se usa en todas las vías
+de predicción. Ninguna reentrena.
 
-## Proyecto final común: Heart Disease
+## Datos
 
-Las prácticas guiadas usan Churn. La entrega final es **por parejas** y utiliza
-Heart Disease para todo el grupo: [enunciado y rúbrica](proyecto-final.md).
-El CSV está incluido en [`data/alt/heart_disease.csv`](data/alt/heart_disease.csv),
-con [diccionario, licencia y ejemplo de carga](data/alt/README.md).
-No hace falta descargarlo. El notebook `alt_heart_disease.ipynb` es un punto de
-partida; adaptar configuración, validación y contrato de API es parte del trabajo.
+| | |
+|---|---|
+| Dataset | UCI Heart Disease, subconjunto **Cleveland** (`processed.cleveland.data`) |
+| Archivo | `data/alt/heart_disease.csv` (copia común **cleveland-binary-v1**, incluida en el repositorio) |
+| SHA-256 | `6d2db9bce9b8181df4f149b4ed34d8873682e093026bcb52e86eae1e8b7fdd58` (se comprueba al cargar) |
+| Fuente | <https://archive.ics.uci.edu/dataset/45/heart+disease> · DOI <https://doi.org/10.24432/C52P4X> |
+| Licencia | CC BY 4.0 · Janosi, Steinbrunn, Pfisterer y Detrano (1989) |
+| Tamaño | 303 filas · 13 predictoras · 164 casos de clase 0 y 139 de clase 1 |
+| Objetivo | `target`: 0 ausencia de enfermedad (`num = 0`), 1 presencia (`num > 0`) |
+| Ausentes | 4 en `ca` y 2 en `thal` (se imputan dentro del pipeline, solo con entrenamiento) |
 
-## Estructura
+Diccionario completo de variables en [`data/alt/README.md`](data/alt/README.md).
+
+**Partición** (semilla común 42, estratificada por `target`): 80 % entrenamiento
+y 20 % test (242 / 61 filas). Del entrenamiento se reserva un 20 % para
+validación (193 / 49 filas). El test solo se usa para la evaluación final.
+
+> ✏️ **PENDIENTE — [Roxana] Completar:**
+> - Cómo se comprueba que no hay registros duplicados repartidos entre train y test.
+
+### EDA breve
+
+> ✏️ **PENDIENTE — [Roxana] Completar con un resumen (y enlace al notebook):**
+> - columnas y tipos, valores ausentes, duplicados
+> - balance de clases y 2-3 observaciones relevantes
+
+## Estructura del repositorio
 
 ```text
 .
-├── README.md               # este fichero: comandos y mapa del proyecto
-├── SETUP.md                # instalación paso a paso y checklist de preflight
-├── pyproject.toml          # dependencias con versiones fijadas
-├── uv.lock                 # lock probado: NO lo modifiques
-├── Makefile                # atajos opcionales (equivalencias abajo)
-├── configs/                # configuración no sensible por entorno
-│   ├── dev.yaml            #   la que se usa por defecto
-│   ├── preprod.yaml        #   ejemplo de otro entorno
-│   └── example.yaml        #   plantilla documentada
-├── data/                   # datos locales (ver data/README.md)
-├── notebooks/
-│   ├── baseline.ipynb      # punto de partida de la práctica 1
-│   └── alt_heart_disease.ipynb
-├── practicas/              # enunciados: practica-1.md … practica-4.md
-├── scripts/smoke_test.py   # comprueba el entorno
-├── src/mlops_course/       # el código del proyecto (con TODO a completar)
-│   ├── config.py           #   carga configs/<entorno>.yaml
-│   ├── data.py             #   S1 carga, validación y split
-│   ├── models.py           #   S1 pipeline (preprocesado + modelo) y factory
-│   ├── train.py            #   S1 entrenamiento · S2 búsqueda y MLflow
-│   ├── predict.py          #   S1 predicción y batch · S2 carga desde MLflow
-│   ├── schemas.py          #   S3 contrato de entrada/salida (Pydantic)
-│   ├── api.py              #   S3 API FastAPI
-│   ├── ui.py               #   S3 interfaz Streamlit (cliente HTTP de la API)
-│   └── monitoring.py       #   S4 drift con Evidently y comparación de modelos
-├── tests/test_ejemplo.py   # bonus: tests de ejemplo
-├── artifacts/              # (se genera) modelo y metadatos — ignorado por Git
-└── reports/                # (se genera) predicciones e informes — ignorado por Git
+├── configs/dev.yaml          # parámetros y rutas (sin rutas absolutas ni secretos)
+├── data/
+│   ├── alt/                  # dataset común + metadatos (hash) + diccionario
+│   └── ejemplos/             # entradas de ejemplo: CSV válido/inválido y JSON para la API
+├── notebooks/                # exploración (EDA)
+├── src/mlops_course/
+│   ├── data.py               # carga, validación del CSV y partición
+│   ├── models.py             # pipeline: imputación + escalado + codificación + modelo
+│   ├── train.py              # entrenamiento, MLflow, CSV de experimentos, gráficos, metadatos
+│   ├── predict.py            # carga del artefacto, predicción batch, registro de inferencias
+│   ├── schemas.py            # contrato de entrada/salida (Pydantic)
+│   ├── api.py                # API FastAPI: /health y /predict
+│   └── monitoring.py         # simulación del lote y drift con Evidently
+├── scripts/                  # smoke test y generación de ejemplos
+├── tests/                    # comprobaciones automáticas (pytest)
+├── artifacts/                # pipeline guardado (model.joblib) + metadata.json
+└── reports/                  # experimentos.csv, figuras, predicciones e informe de drift
 ```
 
-Los fragmentos que debes completar están marcados con `TODO S<n>` (n = número de
-práctica). Mientras no los completes, ese código lanza `NotImplementedError`.
+## Preparar el entorno
 
-## Prácticas
+Requisitos: **Python 3.12** (`.python-version`), [Git](https://git-scm.com/) y
+[uv](https://docs.astral.sh/uv/). Las dependencias tienen versiones fijadas en
+`pyproject.toml` y `uv.lock`.
 
-| Sesión | Enunciado | Resultado |
+```bash
+git clone https://github.com/roxanamore280-sketch/heart-disease-mlops.git
+cd heart-disease-mlops
+uv sync
+uv run python scripts/smoke_test.py --rapido
+```
+
+Instrucciones detalladas para macOS y Windows en [`SETUP.md`](SETUP.md).
+
+> **Nota sobre Mac con procesador Intel.** `cryptography` (dependencia de
+> MLflow) dejó de publicar binarios para macOS Intel a partir de la versión 49.
+> Sin binario, `uv sync` intenta compilarla y falla si no hay OpenSSL instalado.
+> Por eso se fija `cryptography<49` (la 48.0.1 tiene binario universal y MLflow
+> la acepta): así el proyecto se instala igual en Mac Intel, Mac Apple Silicon,
+> Windows y Linux.
+
+## Comandos principales
+
+| Paso | Comando |
+|---|---|
+| Entrenar el modelo final | `uv run python -m mlops_course.train` |
+| Entrenar otro modelo | `uv run python -m mlops_course.train --tipo dummy` · `--tipo random_forest` |
+| Búsqueda de hiperparámetros (validación cruzada en train) | `uv run python -m mlops_course.train --busqueda` |
+| Ver los experimentos | `uv run mlflow ui --backend-store-uri sqlite:///mlflow.db --port 5001` |
+| Predicción batch | `uv run python -m mlops_course.predict` |
+| API | `uv run uvicorn mlops_course.api:app --host 127.0.0.1 --port 8000` |
+| Drift | `uv run python -m mlops_course.monitoring simular` y después `... monitoring informe` |
+| Tests | `uv run pytest -v` |
+
+El repositorio incluye un pipeline ya entrenado (`artifacts/model.joblib`), así
+que la inferencia y el drift funcionan sin entrenar antes. Si se borra, se
+regenera con el primer comando.
+
+## Entrenamiento y experimentos
+
+> ✏️ **PENDIENTE — [Roxana] Completar:**
+> - Modelos: línea base DummyClassifier + 2 supervisados (regresión logística y random forest)
+> y qué configuraciones se comparan (mínimo 3 ejecuciones).
+> - Cómo se comparan configuraciones sin tocar test (validación / validación cruzada en train).
+> - Tabla de resultados (de reports/experimentos.csv): métrica principal y secundarias.
+> - Métrica principal y por qué (clase positiva = enfermedad; coste de falsos negativos
+> frente a falsos positivos), comparación con la línea base.
+> - Matriz de confusión y curva ROC (reports/figuras/).
+> - Modelo elegido y umbral.
+
+### Trazabilidad del artefacto
+
+Cada entrenamiento escribe `artifacts/metadata.json`, que relaciona el artefacto
+con su configuración, sus datos y el código:
+
+| Campo | Ejemplo | Para qué |
 |---|---|---|
-| 1 | [Del notebook al proyecto](practicas/practica-1.md) | `train` y `predict` desde terminal, lint limpio, primer commit |
-| 2 | [Artefactos, experimentos y MLflow](practicas/practica-2.md) | Modelo cargable, runs comparables y modelo registrado |
-| 3 | [Batch, FastAPI y Streamlit](practicas/practica-3.md) | Predicciones batch, API con contrato y UI que la consume |
-| 4 | [Drift y cierre](practicas/practica-4.md) | Informe de drift, decisión razonada y entrega final |
+| `model_version` | `15` | Versión en el registro de MLflow; la devuelven el batch y la API |
+| `mlflow_run_id` | `82ba9ab9…` | Ejecución de MLflow con parámetros, métricas y artefactos |
+| `tipo`, `parametros`, `umbral` | `regresion_logistica`, `C=1.0` | Configuración usada |
+| `commit` | `3144e99` | Versión del código que lo entrenó |
+| `datos.version`, `datos.sha256` | `cleveland-binary-v1`, `6d2db9bc…` | Datos exactos usados |
+| `metricas` | `val_*`, `test_*` | Resultados de esa ejecución |
 
-## Comandos
+Además, `reports/experimentos.csv` guarda una fila por entrenamiento con esos
+mismos campos.
 
-Ejecútalos **siempre desde la raíz del proyecto**. `make` es opcional: la columna
-de la derecha es el comando real y funciona en macOS, Linux y Windows.
+## Inferencia, API y monitorización
 
-| Atajo | Comando equivalente | Para qué |
+Todas las vías de predicción **reutilizan el mismo pipeline guardado**
+(`artifacts/model.joblib`). Ninguna reentrena.
+
+### Contrato de entrada
+
+13 variables con los nombres del dataset. `target` **nunca** es una entrada.
+
+| Tipo | Variable | Valores admitidos |
 |---|---|---|
-| `make install` | `uv sync` | Crear `.venv` e instalar dependencias del lock |
-| `make smoke-test` | `uv run python scripts/smoke_test.py` | Comprobar el entorno |
-| `make lint` | `uv run ruff check .` y `uv run ruff format --check .` | Revisar estilo |
-| `make format` | `uv run ruff format .` y `uv run ruff check --fix .` | Corregir estilo |
-| `make train` | `uv run python -m mlops_course.train` | Entrenar el baseline |
-| `make search` | `uv run python -m mlops_course.train --busqueda` | Búsqueda de hiperparámetros (S2) |
-| `make mlflow` | `uv run mlflow ui --backend-store-uri sqlite:///mlflow.db --port 5001` | Abrir MLflow en <http://127.0.0.1:5001> |
-| `make batch` | `uv run python -m mlops_course.predict` | Predicciones de `data/churn_nuevos.csv` |
-| `make api` | `uv run uvicorn mlops_course.api:app --host 127.0.0.1 --port 8000` | API en <http://127.0.0.1:8000/docs> |
-| `make ui` | `uv run streamlit run src/mlops_course/ui.py --server.address 127.0.0.1 --server.port 8501` | UI en <http://127.0.0.1:8501> |
-| `make monitor` | `uv run python -m mlops_course.monitoring simular --escenario covariables`, luego `... informe` y `... comparar` | Drift (S4) |
-| `make test` | `uv run pytest` | Tests de ejemplo (bonus) |
-| `make clean` | borrar `artifacts/ reports/ mlruns/ mlartifacts/ mlflow.db` | Empezar de cero |
+| Numérica | `age` | 1 – 120 |
+| Numérica | `trestbps` | 50 – 250 |
+| Numérica | `chol` | 50 – 700 |
+| Numérica | `thalach` | 50 – 250 |
+| Numérica | `oldpeak` | 0 – 10 |
+| Categórica | `sex` | 0, 1 |
+| Categórica | `cp` | 1, 2, 3, 4 |
+| Categórica | `fbs` | 0, 1 |
+| Categórica | `restecg` | 0, 1, 2 |
+| Categórica | `exang` | 0, 1 |
+| Categórica | `slope` | 1, 2, 3 |
+| Categórica (opcional) | `ca` | 0, 1, 2, 3 o vacío |
+| Categórica (opcional) | `thal` | 3, 6, 7 o vacío |
 
-Notebooks: `uv run jupyter lab` (o abre la carpeta en VS Code y elige el intérprete
-`.venv`).
+- Los rangos numéricos son límites de **plausibilidad** para detectar errores de
+  captura o de unidades, no criterios clínicos. Se definen una sola vez en
+  `schemas.py` y los usan la API y el batch.
+- `ca` y `thal` pueden faltar, como en el dataset original: el pipeline los
+  imputa con lo aprendido en entrenamiento.
+- **Por qué se validan los valores:** el pipeline usa
+  `OneHotEncoder(handle_unknown="ignore")`, así que un código desconocido
+  (p. ej. `thal = 5`) no daría error, sino una predicción silenciosamente
+  incorrecta. La validación lo impide.
 
-### Entornos y variables
+### Inferencia batch
 
-| Variable | Por defecto | Uso |
+```bash
+uv run python -m mlops_course.predict                                   # ejemplo válido
+uv run python -m mlops_course.predict --input data/ejemplos/pacientes_invalidos.csv \
+    --output reports/predicciones_invalidos.csv                         # ejemplo inválido
+uv run python -m mlops_course.predict --input data/ejemplos/pacientes_sin_columna.csv
+```
+
+- Entrada por defecto: `data/ejemplos/pacientes_validos.csv`.
+- Salida por defecto: `reports/predicciones.csv`.
+- La salida conserva **todas las filas, en el mismo orden**, y añade
+  `probabilidad` (de la clase 1), `prediccion` (0 sin enfermedad / 1 con
+  enfermedad), `error`, `umbral` y `model_version`.
+
+Los ejemplos se generan de forma reproducible con
+`uv run python scripts/crear_ejemplos.py`. Las filas proceden del **conjunto de
+test** (misma partición 80/20, semilla 42), no de entrenamiento.
+
+**Dos niveles de error:**
+
+| Tipo | Ejemplo | Comportamiento |
 |---|---|---|
-| `APP_ENV` | `dev` | Elige `configs/<APP_ENV>.yaml` (también `--entorno preprod`) |
-| `MLFLOW_TRACKING_URI` | `sqlite:///mlflow.db` | Sobrescribe el tracking de MLflow |
-| `API_URL` | `http://127.0.0.1:8000` | Dirección de la API que usa la UI |
+| Estructura | falta o sobra una columna, viene `target`, el archivo no existe | Se detiene con un mensaje claro (código de salida 1) |
+| Fila | `thal = 5`, edad negativa, texto en un número, obligatorio vacío | Solo esa fila queda sin predicción, con el motivo en `error`; el resto se predice |
 
-Ejemplo: `APP_ENV=preprod uv run python -m mlops_course.train` (en PowerShell:
-`$env:APP_ENV="preprod"; uv run python -m mlops_course.train`).
+Resultado del ejemplo inválido:
 
-## Reglas del proyecto
+```text
+Modelo versión 15 | 5 filas leídas, 1 predichas, 4 con error
+   probabilidad  prediccion                                          error
+0           NaN        <NA>  thal no admitido (valores válidos: [3, 6, 7])
+1           NaN        <NA>                    age fuera de rango [1, 120]
+2           NaN        <NA>                           chol no es un número
+3           NaN        <NA>                sex es obligatorio y está vacío
+4        0.3132           0
+```
 
-- **No subas** a Git: `.venv/`, `artifacts/`, `reports/`, `mlflow.db`, `mlruns/`,
-  secretos ni datos personales (ya están en `.gitignore`).
-- **No modifiques** `uv.lock` ni instales paquetes con `pip` durante las sesiones.
-- Los artefactos `joblib` solo se cargan si los has generado tú: deserializar un
-  fichero desconocido puede ejecutar código.
-- Haz un **commit al final de cada bloque** de la práctica (checkpoint).
+Resultado del CSV sin columna:
 
-## Si te quedas atrás
+```text
+ERROR: Columnas incorrectas: faltan ['thal']. Se esperan exactamente estas 13: [...]
+```
 
-Pide al docente el *checkpoint* de la sesión anterior: es este mismo proyecto con
-los TODO de esa sesión resueltos. Copia tu carpeta `notebooks/` si la has
-modificado y continúa desde el checkpoint.
+### API HTTP
+
+```bash
+uv run uvicorn mlops_course.api:app --host 127.0.0.1 --port 8000
+```
+
+Documentación interactiva: <http://127.0.0.1:8000/docs>. El modelo se carga
+**una sola vez al arrancar**, no en cada petición.
+
+| Endpoint | Respuesta |
+|---|---|
+| `GET /health` | `200 {"status": "ok", "model_version": "15"}` · `503` si no hay modelo |
+| `POST /predict` | `200` con `prediccion`, `probabilidad`, `umbral`, `model_version` · `422` entrada inválida · `503` sin modelo |
+
+#### Ejemplo válido
+
+```bash
+curl -X POST http://127.0.0.1:8000/predict \
+  -H "Content-Type: application/json" \
+  -d @data/ejemplos/paciente_valido.json
+```
+
+```json
+{"prediccion": 0, "probabilidad": 0.267, "umbral": 0.5, "model_version": "15"}
+```
+
+Es el mismo paciente que la fila 0 de `pacientes_validos.csv`: el batch da
+**la misma probabilidad (0.267)**, lo que confirma que ambas vías usan el mismo
+pipeline.
+
+#### Ejemplo inválido
+
+```bash
+curl -X POST http://127.0.0.1:8000/predict \
+  -H "Content-Type: application/json" \
+  -d @data/ejemplos/paciente_invalido.json
+```
+
+```json
+{
+  "detail": "La entrada no cumple el contrato de la API",
+  "errores": [
+    {"campo": "age",    "valor_recibido": -3,   "problema": "fuera de rango: debe ser >= 1"},
+    {"campo": "sex",    "valor_recibido": null, "problema": "campo obligatorio ausente"},
+    {"campo": "thal",   "valor_recibido": 5,    "problema": "valor no admitido; valores válidos: 3, 6, 7"},
+    {"campo": "target", "valor_recibido": 1,    "problema": "'target' no puede enviarse: es lo que el modelo predice"}
+  ]
+}
+```
+
+El 422 por defecto de FastAPI es técnico y en inglés. Se sustituye por un
+formato que indica **qué campo falla y por qué**, y se documenta en `/docs`.
+
+Si falta el artefacto, la API arranca igualmente y responde `503` con el
+comando para generarlo, en lugar de caerse sin explicación.
+
+### Registro de inferencias
+
+Cada ejecución del batch y cada petición a `/predict` añade una fila a
+`logs/inferencias.csv`:
+
+```text
+fecha,origen,model_version,n_registros,n_predichos,n_errores,tipo_error,campos_con_error
+2026-11-24T16:32:19+00:00,batch,15,5,5,0,,
+2026-11-24T16:32:23+00:00,batch,15,5,1,4,validacion_fila,age;chol;sex;thal
+2026-11-24T16:32:26+00:00,batch,,0,0,1,estructura,
+2026-11-24T16:33:05+00:00,api,15,1,0,1,validacion,age;sex;target;thal
+```
+
+- **No se guarda ningún valor clínico**: solo *qué campos* fallaron, nunca su
+  valor.
+- Fecha en UTC, para no depender de la zona horaria del servidor.
+- Se registran también los fallos (validación, estructura, `sin_modelo`): un
+  registro solo de éxitos no sirve para monitorizar.
+- Si no se puede escribir el registro, se avisa, pero **la predicción no
+  falla**.
+
+### Monitorización y drift
+
+```bash
+uv run python -m mlops_course.monitoring simular --escenario estable   # control
+uv run python -m mlops_course.monitoring informe
+uv run python -m mlops_course.monitoring simular                       # cambio controlado
+uv run python -m mlops_course.monitoring informe
+```
+
+Salidas: `reports/drift_report.html` (informe interactivo de Evidently) y
+`reports/drift_resumen.md` (tabla por variable).
+
+#### Diseño
+
+- **Referencia:** las 193 filas de **entrenamiento** (lo que el modelo conoce).
+- **Lote actual:** una **copia** de las 61 filas de **test** (datos
+  reservados), **sin `target`**, como llegarían los pacientes en producción.
+  El CSV original y el test de evaluación no se modifican.
+- **Cambio controlado** (escenario `cambio`): **edad +10 años** y **colesterol
+  ×1,15**, que simula una población de más edad y con colesterol más alto (por
+  ejemplo, otro centro). Los valores se mantienen dentro del contrato de
+  entrada.
+- **Escenario de control** (`estable`): la misma copia **sin cambios**. Sirve
+  para distinguir las alertas causadas por el cambio de las que aparecen sin
+  él.
+- No se remuestrea el lote para inflar su tamaño: repetir 61 filas no aporta
+  información y haría que los tests parecieran más concluyentes de lo que son.
+- Se vigilan las 13 variables **y la probabilidad predicha**.
+
+#### Método y criterio
+
+Evidently `DataDriftPreset`, con sus valores por defecto para muestras pequeñas:
+
+- Numéricas: test de **Kolmogórov-Smirnov**. Drift si **p-valor < 0,05**.
+- Categóricas: **chi-cuadrado** (Z-test si son binarias). Drift si
+  **p-valor < 0,05**.
+- Conjunto: drift si al menos el **50 %** de las columnas lo presentan.
+
+#### Resultados
+
+| Columna | Control (sin cambio) | Con cambio | Medias ref. → actual (cambio) |
+|---|---|---|---|
+| `age` | no (p = 0,73) | **sí** (p < 0,001) | 54,5 → 64,0 |
+| `chol` | no (p = 0,054) | **sí** (p = 0,025) | 248,2 → 269,3 |
+| `restecg` | **sí** (p < 0,001) | **sí** (p < 0,001) | — |
+| `ca` | **sí** (p = 0,022) | **sí** (p = 0,022) | — |
+| `probabilidad` | no | no (p = 0,49) | 0,461 → 0,529 |
+| Resto (9 columnas) | no | no | — |
+| **Columnas con drift** | 2 de 14 | 4 de 14 (28,6 %) | drift del conjunto: **no** |
+
+#### Interpretación
+
+- **El cambio se detecta.** Las únicas alertas **nuevas** respecto al control
+  son `age` y `chol`, justo las variables modificadas.
+- **`restecg` y `ca` son falsas alarmas**, porque aparecen también sin ningún
+  cambio:
+  - `restecg = 1` aparece **1 vez** en entrenamiento y **3 veces** en el lote.
+    Con categorías tan poco frecuentes, el chi-cuadrado no es fiable.
+  - `ca` difiere por variación natural entre dos muestras pequeñas (por
+    ejemplo, 3 vacíos en el lote frente a 1 en entrenamiento).
+  - Además, con 14 tests a un nivel de 0,05 es esperable alguna alerta por
+    azar.
+  - Sin el escenario de control, estas alertas se habrían atribuido
+    erróneamente al cambio introducido.
+- **`chol` se detecta por muy poco** (p = 0,025; en el control ya estaba en
+  0,054). Con 61 filas, los tests tienen poca potencia: un cambio de un 15 %
+  apenas se distingue de la variación natural.
+- **La salida del modelo se desplaza** (probabilidad media de 0,46 a 0,53),
+  aunque sin superar el umbral de drift: el modelo tiende a asignar más riesgo
+  a esta población.
+- **Drift no es pérdida de rendimiento.** El lote no tiene etiquetas, así que
+  **no se puede medir** si el modelo acierta más o menos. Un cambio en las
+  entradas puede no afectar al rendimiento, o afectarlo mucho; sin etiquetas
+  no se sabe.
+
+#### Actuación propuesta
+
+1. **No reentrenar automáticamente.** Una alerta de drift no lo justifica: sin
+   etiquetas no hay evidencia de que el modelo haya empeorado.
+2. **Investigar el origen:** ¿hay una población nueva (otro centro, otro
+   programa de cribado) o un error en los datos (unidades, captura)? Los
+   valores siguen dentro del contrato, así que no parece un error de formato.
+3. **Conseguir etiquetas** de una muestra del lote para **medir el rendimiento
+   real** (recall, precisión) en la nueva población.
+4. **Reentrenar solo si esa evaluación muestra degradación**, incluyendo datos
+   de la nueva población y comparando el candidato con el modelo actual sobre
+   los mismos datos.
+5. **Mejorar el método:** agrupar categorías raras (como `restecg = 1`) o
+   exigir un tamaño mínimo por categoría antes del chi-cuadrado, y acumular
+   lotes más grandes antes de concluir.
+
+#### Limitaciones
+
+- Muestras muy pequeñas (193 frente a 61): poca potencia y falsas alarmas en
+  categorías poco frecuentes.
+- Muchos tests a la vez sin corrección por comparaciones múltiples.
+- El cambio es simulado; en un caso real la causa sería desconocida.
+
+### Comprobaciones automáticas
+
+```bash
+uv run pytest -v
+```
+
+18 tests, **independientes de haber entrenado antes**: un *fixture* entrena un
+pipeline con el mismo `build_pipeline` del proyecto, lo guarda con joblib en una
+carpeta temporal y apunta la configuración allí. Así se prueba la **carga real
+desde disco** sin tocar `artifacts/` ni `logs/`, y funcionan desde una copia
+limpia del repositorio.
+
+| Grupo | Qué comprueba |
+|---|---|
+| Carga del pipeline | Se carga desde disco y predice; si falta, el error explica cómo generarlo |
+| API válida | `/health` 200 con versión; `/predict` 200 con clase, probabilidad y versión; acepta `ca`/`thal` vacíos |
+| API inválida | 422 que señala el campo correcto: código no admitido, fuera de rango, texto, `target`, campo desconocido y obligatorio ausente |
+| Sin modelo | `/health` y `/predict` responden 503 |
+| Batch | Conserva filas y orden; marca filas inválidas sin detener el resto; rechaza columnas incorrectas |
+| Coherencia | Batch y API dan la misma probabilidad para el mismo paciente |
+| Registro | Columnas previstas y ninguna columna clínica |
+| Contrato | `schemas.py` y `data.py` admiten los mismos códigos |
+
+## Decisiones principales, limitación y siguiente paso
+
+> ✏️ **PENDIENTE — [Juntos] Revisar y completar con la parte de entrenamiento. Propuesta:**
+
+**Decisiones principales**
+
+- Un único pipeline (preprocesamiento + modelo) guardado con joblib y reutilizado
+  en entrenamiento, batch y API: evita diferencias entre lo que se entrena y lo
+  que se sirve.
+- Contrato de entrada explícito: se validan nombres, tipos, rangos y códigos
+  antes de predecir. Sin esta validación, un código desconocido daría una
+  predicción incorrecta sin ningún aviso.
+- ✏️ **PENDIENTE — [Roxana] métrica principal y elección de modelo**
+
+**Limitación relevante**
+
+- Muestra pequeña y antigua (303 pacientes de un único hospital): los resultados
+  no son generalizables, el test tiene solo 61 filas y el drift tiene poca
+  potencia estadística y falsas alarmas en categorías poco frecuentes.
+- `model_version` es el número del registro **local** de MLflow: si otra persona
+  reentrena en su máquina, su numeración empieza en 1. Por eso los metadatos
+  guardan también el `mlflow_run_id`, el commit y el hash de los datos.
+
+**Siguiente paso priorizado**
+
+- Conseguir etiquetas de una muestra de los nuevos datos para **medir el
+  rendimiento real** cuando se detecte drift, antes de decidir si reentrenar.
+
+## Demo
+
+> ✏️ **PENDIENTE — [Juntos] Enlace al vídeo (máximo 5 minutos)**
+
+La demo sigue los comandos de este README: artefacto cargable, predicción batch,
+petición HTTP e informe de drift.
