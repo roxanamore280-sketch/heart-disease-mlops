@@ -149,7 +149,7 @@ escalado y one-hot) y solo cambia el clasificador, que se elige con `--tipo`:
 **Cómo se compara sin tocar test.** Los modelos se comparan con el conjunto de
 validación (49 filas), y la búsqueda elige sus hiperparámetros con validación
 cruzada dentro de train. Las métricas de test se guardan en cada run, pero no se
-usan para elegir: solo se miran al final, para confirmar el modelo elegido.
+usan para elegir: solo sirven para confirmar el modelo elegido.
 
 **Resultados en validación** (de `reports/experimentos.csv`; clase positiva = enfermedad):
 
@@ -182,7 +182,7 @@ debajo en ROC AUC y comete más errores de los dos tipos.
 filas de validación sería poco fiable, y el `class_weight` ya compensa hacia la
 clase enferma.
 
-**Confirmación en test** (61 filas, mirado una sola vez): ROC AUC 0,964, recall
+**Confirmación en test** (61 filas, no usadas para elegir el modelo): ROC AUC 0,964, recall
 0,929, 2 falsos negativos y 6 falsos positivos.
 
 | Matriz de confusión (test) | Curva ROC (test) |
@@ -469,7 +469,7 @@ Evidently `DataDriftPreset`, con sus valores por defecto para muestras pequeñas
 uv run pytest -v
 ```
 
-22 tests: 4 de datos y entremamiento (`tests/test_entrenamiento.py)`y 18 de inferencia (`test/test_api.py``), 
+22 tests: 4 de datos y entrenamiento (`tests/test_entrenamiento.py)`y 18 de inferencia (`tests/test_api.py`). Los de inferencia son
 **independientes de haber entrenado antes**: un *fixture* entrena un
 pipeline con el mismo `build_pipeline` del proyecto, lo guarda con joblib en una
 carpeta temporal y apunta la configuración allí. Así se prueba la **carga real
@@ -485,7 +485,6 @@ limpia del repositorio.
 | Batch | Conserva filas y orden; marca filas inválidas sin detener el resto; rechaza columnas incorrectas |
 | Coherencia | Batch y API dan la misma probabilidad para el mismo paciente |
 | Registro | Columnas previstas y ninguna columna clínica |
-
 | Contrato | `schemas.py` y `data.py` admiten los mismos códigos |
 | Datos y entrenamiento | Hash del CSV, sin duplicados, partición 193 / 49 / 61 sin filas compartidas, rechazo de `target` en inferencia y carga del modelo guardado (`tests/test_entrenamiento.py`) |
 
@@ -505,6 +504,7 @@ limpia del repositorio.
   como desempate, el número de falsos negativos, porque dejar sin detectar a un
   enfermo es el error más grave. Con ese criterio se elige la regresión logística
   de la búsqueda (`C = 0.1`, `class_weight = balanced`).
+
 **Limitación relevante**
 
 - Muestra pequeña y antigua (303 pacientes de un único hospital): los resultados
