@@ -273,13 +273,13 @@ test** (misma partición 80/20, semilla 42), no de entrenamiento.
 Resultado del ejemplo inválido:
 
 ```text
-Modelo versión 15 | 5 filas leídas, 1 predichas, 4 con error
+Modelo versión 4 | 5 filas leídas, 1 predichas, 4 con error
    probabilidad  prediccion                                          error
 0           NaN        <NA>  thal no admitido (valores válidos: [3, 6, 7])
 1           NaN        <NA>                    age fuera de rango [1, 120]
 2           NaN        <NA>                           chol no es un número
 3           NaN        <NA>                sex es obligatorio y está vacío
-4        0.3132           0
+4        0.4398           0
 ```
 
 Resultado del CSV sin columna:
@@ -299,7 +299,7 @@ Documentación interactiva: <http://127.0.0.1:8000/docs>. El modelo se carga
 
 | Endpoint | Respuesta |
 |---|---|
-| `GET /health` | `200 {"status": "ok", "model_version": "15"}` · `503` si no hay modelo |
+| `GET /health` | `200 {"status": "ok", "model_version": "4"}` · `503` si no hay modelo |
 | `POST /predict` | `200` con `prediccion`, `probabilidad`, `umbral`, `model_version` · `422` entrada inválida · `503` sin modelo |
 
 #### Ejemplo válido
@@ -311,11 +311,11 @@ curl -X POST http://127.0.0.1:8000/predict \
 ```
 
 ```json
-{"prediccion": 0, "probabilidad": 0.267, "umbral": 0.5, "model_version": "15"}
+{"prediccion": 0, "probabilidad": 0.2915, "umbral": 0.5, "model_version": "4"}
 ```
 
 Es el mismo paciente que la fila 0 de `pacientes_validos.csv`: el batch da
-**la misma probabilidad (0.267)**, lo que confirma que ambas vías usan el mismo
+**la misma probabilidad (0.2915)**, lo que confirma que ambas vías usan el mismo
 pipeline.
 
 #### Ejemplo inválido
@@ -351,10 +351,10 @@ Cada ejecución del batch y cada petición a `/predict` añade una fila a
 
 ```text
 fecha,origen,model_version,n_registros,n_predichos,n_errores,tipo_error,campos_con_error
-2026-11-24T16:32:19+00:00,batch,15,5,5,0,,
-2026-11-24T16:32:23+00:00,batch,15,5,1,4,validacion_fila,age;chol;sex;thal
+2026-12-23T18:36:23+00:00,batch,4,5,5,0,,
+2026-12-23T18:36:36+00:00,batch,4,5,1,4,validacion_fila,age;chol;sex;thal
 2026-11-24T16:32:26+00:00,batch,,0,0,1,estructura,
-2026-11-24T16:33:05+00:00,api,15,1,0,1,validacion,age;sex;target;thal
+2026-12-23T18:44:53+00:00,api,4,1,0,1,validacion,age;sex;target;thal
 ```
 
 - **No se guarda ningún valor clínico**: solo *qué campos* fallaron, nunca su
