@@ -4,9 +4,9 @@ Proyecto final del módulo *Introducción al MLOps* (Máster en Data Science, Po
 Construye un flujo reproducible para **entrenar y guardar un pipeline, registrar
 experimentos, predecir por lotes y por HTTP, y analizar el drift de los datos**.
 
-> ⚠️ **Proyecto exclusivamente académico.** No es una herramienta de diagnóstico
-> y no debe usarse para tomar decisiones clínicas. El tamaño y la antigüedad del
-> dataset limitan cualquier conclusión.
+> **Alcance.** Proyecto de máster con fines académicos. No es una herramienta de
+> diagnóstico ni debe usarse para tomar decisiones clínicas. El tamaño y la
+> antigüedad del dataset limitan las conclusiones.
 
 ## Autores y reparto de responsabilidades
 
@@ -71,6 +71,7 @@ Notebook: [`notebooks/eda_heart_disease.ipynb`](notebooks/eda_heart_disease.ipyn
   - Los enfermos tienen una frecuencia cardiaca máxima más baja (`thalach`, 139 frente a 158 de media) y más depresión del ST (`oldpeak`, 1,6 frente a 0,6).
   - El grupo asintomático (`cp = 4`) concentra la mayoría de los enfermos (73 %). Por eso `cp` se trata como categórica: sus códigos no tienen un orden.
   - `chol` tiene algún valor muy alto (máximo 564). Se mantiene porque es un valor posible.
+  
 ## Estructura del repositorio
 
 ```text
@@ -135,15 +136,61 @@ regenera con el primer comando.
 
 ## Entrenamiento y experimentos
 
-> ✏️ **PENDIENTE — [Roxana] Completar:**
-> - Modelos: línea base DummyClassifier + 2 supervisados (regresión logística y random forest)
-> y qué configuraciones se comparan (mínimo 3 ejecuciones).
-> - Cómo se comparan configuraciones sin tocar test (validación / validación cruzada en train).
-> - Tabla de resultados (de reports/experimentos.csv): métrica principal y secundarias.
-> - Métrica principal y por qué (clase positiva = enfermedad; coste de falsos negativos
-> frente a falsos positivos), comparación con la línea base.
-> - Matriz de confusión y curva ROC (reports/figuras/).
-> - Modelo elegido y umbral.
+**Modelos comparados.** Todos usan el mismo pipeline de `models.py` (imputación,
+escalado y one-hot) y solo cambia el clasificador, que se elige con `--tipo`:
+
+| Run | Modelo | Configuración |
+|---|---|---|
+| `dummy` | Línea base: `DummyClassifier` | `strategy = most_frequent` (siempre dice "sano") |
+| `random_forest` | Random forest | 200 árboles, `random_state = 42` |
+| `regresion_logistica` | Regresión logística | `C = 1.0`, `max_iter = 1000` |
+| `busqueda-grid` | Regresión logística con `GridSearchCV` | `C` en {0.01, 0.1, 1, 10} × `class_weight` en {ninguno, balanced}; validación cruzada estratificada de 5 particiones, solo con train |
+
+**Cómo se compara sin tocar test.** Los modelos se comparan con el conjunto de
+validación (49 filas), y la búsqueda elige sus hiperparámetros con validación
+cruzada dentro de train. Las métricas de test se guardan en cada run, pero no se
+usan para elegir: solo se miran al final, para confirmar el modelo elegido.
+
+**Resultados en validación** (de `reports/experimentos.csv`; clase positiva = enfermedad):
+
+| Run | ROC AUC | Recall | Precisión | F1 | Falsos negativos | Falsos positivos |
+|---|---|---|---|---|---|---|
+| `dummy` | 0,500 | 0,000 | 0,000 | 0,000 | 22 | 0 |
+| `random_forest` | 0,911 | 0,773 | 0,773 | 0,773 | 5 | 5 |
+| `regresion_logistica` | 0,948 | 0,773 | 0,895 | 0,829 | 5 | 2 |
+| **`busqueda-grid`** | **0,944** | **0,818** | 0,818 | 0,818 | **4** | 4 |
+
+En la validación cruzada, la búsqueda obtuvo un ROC AUC medio de 0,886.
+
+**Métrica principal: ROC AUC.** Mide si el modelo da más probabilidad a los
+enfermos que a los sanos, sin depender del umbral. Como criterio secundario se
+miran el recall y los **falsos negativos**. Un falso negativo es un enfermo al
+que el modelo da por sano, y es el error más grave. Un falso positivo supone
+pruebas de más a una persona sana. Frente a la línea base: el Dummy no detecta a
+ninguno de los 22 enfermos de validación (ROC AUC 0,5), y los tres modelos reales
+lo superan con mucho.
+
+**Modelo elegido: la regresión logística de la búsqueda** (`C = 0.1`,
+`class_weight = balanced`, versión 4 en MLflow). Tiene prácticamente el mismo ROC
+AUC que la regresión logística sin ajustar (0,944 frente a 0,948, una diferencia
+muy pequeña con 49 filas) y es la que menos enfermos deja sin detectar (4 frente
+a 5). A cambio, acepta 2 falsos positivos más. `class_weight = balanced` hace que
+el modelo dé más peso a la clase enferma al entrenar. El random forest queda por
+debajo en ROC AUC y comete más errores de los dos tipos.
+
+**Umbral: 0,5** (`configs/dev.yaml`). No se ajusta, porque elegirlo con solo 49
+filas de validación sería poco fiable, y el `class_weight` ya compensa hacia la
+clase enferma.
+
+**Confirmación en test** (61 filas, mirado una sola vez): ROC AUC 0,964, recall
+0,929, 2 falsos negativos y 6 falsos positivos.
+
+| Matriz de confusión (test) | Curva ROC (test) |
+|---|---|
+| ![Matriz de confusión](reports/figuras/matriz_confusion_busqueda-grid.png) | ![Curva ROC](reports/figuras/curva_roc_busqueda-grid.png) |
+
+Las figuras de los otros modelos están en `reports/figuras/` y en cada run de
+MLflow (carpeta `figuras`).
 
 ### Trazabilidad del artefacto
 
@@ -152,10 +199,10 @@ con su configuración, sus datos y el código:
 
 | Campo | Ejemplo | Para qué |
 |---|---|---|
-| `model_version` | `15` | Versión en el registro de MLflow; la devuelven el batch y la API |
-| `mlflow_run_id` | `82ba9ab9…` | Ejecución de MLflow con parámetros, métricas y artefactos |
-| `tipo`, `parametros`, `umbral` | `regresion_logistica`, `C=1.0` | Configuración usada |
-| `commit` | `3144e99` | Versión del código que lo entrenó |
+| `model_version` | `4` | Versión en el registro de MLflow; la devuelven el batch y la API |
+| `mlflow_run_id` | `896b4170…` | Ejecución de MLflow con parámetros, métricas y artefactos |
+| `tipo`, `parametros`, `umbral` | `regresion_logistica`, `C=0.1`, `balanced`, `0.5` | Configuración usada |
+| `commit` | `a993abc` | Versión del código que lo entrenó |
 | `datos.version`, `datos.sha256` | `cleveland-binary-v1`, `6d2db9bc…` | Datos exactos usados |
 | `metricas` | `val_*`, `test_*` | Resultados de esa ejecución |
 
@@ -422,7 +469,8 @@ Evidently `DataDriftPreset`, con sus valores por defecto para muestras pequeñas
 uv run pytest -v
 ```
 
-18 tests, **independientes de haber entrenado antes**: un *fixture* entrena un
+22 tests: 4 de datos y entremamiento (`tests/test_entrenamiento.py)`y 18 de inferencia (`test/test_api.py``), 
+**independientes de haber entrenado antes**: un *fixture* entrena un
 pipeline con el mismo `build_pipeline` del proyecto, lo guarda con joblib en una
 carpeta temporal y apunta la configuración allí. Así se prueba la **carga real
 desde disco** sin tocar `artifacts/` ni `logs/`, y funcionan desde una copia
@@ -437,7 +485,9 @@ limpia del repositorio.
 | Batch | Conserva filas y orden; marca filas inválidas sin detener el resto; rechaza columnas incorrectas |
 | Coherencia | Batch y API dan la misma probabilidad para el mismo paciente |
 | Registro | Columnas previstas y ninguna columna clínica |
+
 | Contrato | `schemas.py` y `data.py` admiten los mismos códigos |
+| Datos y entrenamiento | Hash del CSV, sin duplicados, partición 193 / 49 / 61 sin filas compartidas, rechazo de `target` en inferencia y carga del modelo guardado (`tests/test_entrenamiento.py`) |
 
 ## Decisiones principales, limitación y siguiente paso
 
@@ -451,8 +501,10 @@ limpia del repositorio.
 - Contrato de entrada explícito: se validan nombres, tipos, rangos y códigos
   antes de predecir. Sin esta validación, un código desconocido daría una
   predicción incorrecta sin ningún aviso.
-- ✏️ **PENDIENTE — [Roxana] métrica principal y elección de modelo**
-
+- Métrica principal ROC AUC (separa enfermos y sanos sin depender del umbral) y,
+  como desempate, el número de falsos negativos, porque dejar sin detectar a un
+  enfermo es el error más grave. Con ese criterio se elige la regresión logística
+  de la búsqueda (`C = 0.1`, `class_weight = balanced`).
 **Limitación relevante**
 
 - Muestra pequeña y antigua (303 pacientes de un único hospital): los resultados
