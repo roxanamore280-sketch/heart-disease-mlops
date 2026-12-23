@@ -33,8 +33,7 @@ busqueda:
     clasificador__C: [0.01, 0.1, 1.0, 10.0]
     clasificador__class_weight: [null, balanced]
   cv: 5
-  scoring: roc_auc                 # PENDIENTE: decidir la métrica al entrenar
-
+  scoring: roc_auc                 # métrica principal: separa enfermos y sanos sin depender del umbral 
 artefactos:
   dir: artifacts
   modelo: artifacts/model.joblib

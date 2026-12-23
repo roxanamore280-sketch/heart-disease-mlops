@@ -55,15 +55,22 @@ Diccionario completo de variables en [`data/alt/README.md`](data/alt/README.md).
 y 20 % test (242 / 61 filas). Del entrenamiento se reserva un 20 % para
 validación (193 / 49 filas). El test solo se usa para la evaluación final.
 
-> ✏️ **PENDIENTE — [Roxana] Completar:**
-> - Cómo se comprueba que no hay registros duplicados repartidos entre train y test.
+**Duplicados.** El CSV no tiene filas repetidas (0 de 303), así que un mismo
+paciente no puede quedar a la vez en entrenamiento y en test. Además,
+`tests/test_entrenamiento.py` comprueba que las tres particiones no comparten
+ninguna fila y que tienen 193 / 49 / 61 filas.
 
 ### EDA breve
 
-> ✏️ **PENDIENTE — [Roxana] Completar con un resumen (y enlace al notebook):**
-> - columnas y tipos, valores ausentes, duplicados
-> - balance de clases y 2-3 observaciones relevantes
+Notebook: [`notebooks/eda_heart_disease.ipynb`](notebooks/eda_heart_disease.ipynb).
 
+- **Columnas y tipos:** 13 predictoras (5 numéricas y 8 categóricas guardadas como números) y el `target`.
+- **Ausentes y duplicados:** faltan 4 valores en `ca` y 2 en `thal` (menos del 2 %). Se imputan dentro del pipeline, solo con lo aprendido en entrenamiento. No hay filas duplicadas.
+- **Balance de clases:** 54 % sanos y 46 % enfermos. Está bastante equilibrado, así que no se remuestrea, y la partición estratificada mantiene esa proporción.
+- **Observaciones:**
+  - Los enfermos tienen una frecuencia cardiaca máxima más baja (`thalach`, 139 frente a 158 de media) y más depresión del ST (`oldpeak`, 1,6 frente a 0,6).
+  - El grupo asintomático (`cp = 4`) concentra la mayoría de los enfermos (73 %). Por eso `cp` se trata como categórica: sus códigos no tienen un orden.
+  - `chol` tiene algún valor muy alto (máximo 564). Se mantiene porque es un valor posible.
 ## Estructura del repositorio
 
 ```text
