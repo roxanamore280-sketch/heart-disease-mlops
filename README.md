@@ -521,7 +521,7 @@ limpia del repositorio.
 
 ## Demo
 
-> ✏️ **PENDIENTE — [Juntos] Enlace al vídeo (máximo 5 minutos)**
+**Vídeo de la demo:** <https://drive.google.com/file/d/1uJfOvR_Tfmwz4CZYh4ncXUuOonsvmlGc/view?usp=sharing>
 
 La demo sigue los comandos de este README: artefacto cargable, predicción batch,
 petición HTTP e informe de drift.
